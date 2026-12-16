@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ProCrop Studio - Aplikasi Crop Foto Profesional</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Cropper.js CSS & JS -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.1/cropper.min.css" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.1/cropper.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Kustomisasi tampilan area Cropper.js agar menyatu dengan tema gelap */
+        .cropper-view-box,
+        .cropper-face {
+            border-radius: 2px;
+        }
+        .cropper-line, .cropper-point {
+            background-color: #6366f1;
+        }
+        .cropper-view-box {
+            outline: 2px solid #6366f1;
+            outline-color: rgba(99, 102, 241, 0.85);
+        }
+        /* Pola papan catur transparan untuk preview PNG/WEBP */
+        .checkerboard-bg {
+            background-color: #0f172a;
+            background-image: 
+                linear-gradient(45deg, #1e293b 25%, transparent 25%), 
+                linear-gradient(-45deg, #1e293b 25%, transparent 25%), 
+                linear-gradient(45deg, transparent 75%, #1e293b 75%), 
+                linear-gradient(-45deg, transparent 75%, #1e293b 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col selection:bg-indigo-500 selection:text-white">
+
+    <!-- Header / Navbar -->
+    <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur-md sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+                    <i data-lucide="crop" class="w-5 h-5 text-white"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold tracking-tight text-white leading-none">Croping Foto</h1>
+                    <p class="text-xs text-slate-400 mt-1">Editor & Pemotong Foto Presisi</p>
+                </div>
+            </div>
+
+            <!-- Kontrol Direktori Penyimpanan & Upload Baru -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <button id="btnSelectDir" type="button" class="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs sm:text-sm font-medium text-slate-200 transition active:scale-95" title="Pilih folder tujuan penyimpanan">
+                    <i data-lucide="folder-open" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+                    <span id="dirStatusText" class="truncate max-w-[120px] sm:max-w-[200px]">Pilih Direktori Simpan</span>
+                </button>
+
+                <label for="fileInput" class="cursor-pointer flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs sm:text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition active:scale-95">
+                    <i data-lucide="image-plus" class="w-4 h-4 shrink-0"></i>
+                    <span class="hidden sm:inline">Buka Foto</span>
+                    <span class="sm:hidden">Buka</span>
+                </label>
+                <input type="file" id="fileInput" accept="image/*" class="hidden">
+            </div>
+        </div>
+    </header>
+
+    <!-- Konten Utama -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- Area Kanvas / Editor (Kiri - 8 Kolom) -->
+        <div class="lg:col-span-8 flex flex-col bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl min-h-[420px] sm:min-h-[540px]">
+            <!-- Info Bar Atas Kanvas -->
+            <div class="px-4 py-3 border-b border-slate-800 bg-slate-900/90 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+                <div class="flex items-center gap-2">
+                    <span class="inline-block w-2 h-2 rounded-full bg-emerald-400"></span>
+                    <span id="imageInfoText">Belum ada gambar dimuat</span>
+                </div>
+                <div class="flex items-center gap-3">
+                    <span id="cropDimensionBadge" class="px-2.5 py-1 rounded-lg bg-slate-800 text-indigo-300 font-mono font-medium border border-slate-700/70">
+                        0 × 0 px
+                    </span>
+                </div>
+            </div>
+
+            <!-- Area Kerja Gambar -->
+            <div id="workspaceArea" class="relative flex-1 checkerboard-bg flex items-center justify-center p-4 overflow-hidden select-none">
+                <!-- Placeholder Dropzone Awal -->
+                <div id="dropZone" class="w-full max-w-md border-2 border-dashed border-slate-700 hover:border-indigo-500 rounded-2xl p-8 text-center transition-colors cursor-pointer bg-slate-900/60 backdrop-blur-sm">
+                    <div class="w-16 h-16 rounded-2xl bg-slate-800 text-indigo-400 flex items-center justify-center mx-auto mb-4 shadow-inner">
+                        <i data-lucide="upload-cloud" class="w-8 h-8"></i>
+                    </div>
+                    <h2 class="text-base font-semibold text-white mb-1">Seret & Lepas Foto di Sini</h2>
+                    <p class="text-xs text-slate-400 mb-4">Mendukung format JPG, PNG, WEBP, atau BMP</p>
+                    <button type="button" onclick="document.getElementById('fileInput').click()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-indigo-300 border border-slate-700 transition">
+                        Jelajahi Perangkat
+                    </button>
+                </div>
+
+                <!-- Container Gambar untuk Cropper.js -->
+                <div id="editorContainer" class="hidden w-full h-full max-h-[60vh] flex items-center justify-center">
+                    <img id="imageTarget" src="" alt="Preview Foto" class="max-w-full max-h-full block">
+                </div>
+            </div>
+
+            <!-- Toolbar Bawah Kanvas (Transformasi Cepat) -->
+            <div id="canvasToolbar" class="hidden border-t border-slate-800 bg-slate-900 p-3 flex flex-wrap items-center justify-center gap-2">
+                <button type="button" data-action="zoom-in" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition" title="Perbesar (Zoom In)">
+                    <i data-lucide="zoom-in" class="w-4 h-4"></i>
+                </button>
+                <button type="button" data-action="zoom-out" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition" title="Perkecil (Zoom Out)">
+                    <i data-lucide="zoom-out" class="w-4 h-4"></i>
+                </button>
+                <div class="w-px h-6 bg-slate-800 mx-1"></div>
+                <button type="button" data-action="rotate-left" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition" title="Putar Kiri 90°">
+                    <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                </button>
+                <button type="button" data-action="rotate-right" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition" title="Putar Kanan 90°">
+                    <i data-lucide="rotate-cw" class="w-4 h-4"></i>
+                </button>
+                <div class="w-px h-6 bg-slate-800 mx-1"></div>
+                <button type="button" data-action="flip-h" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition" title="Balik Horizontal">
+                    <i data-lucide="flip-horizontal" class="w-4 h-4"></i>
+                </button>
+                <button type="button" data-action="flip-v" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition" title="Balik Vertikal">
+                    <i data-lucide="flip-vertical" class="w-4 h-4"></i>
+                </button>
+                <div class="w-px h-6 bg-slate-800 mx-1"></div>
+                <button type="button" data-action="apply-crop" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-1.5 transition shadow-md shadow-indigo-600/20" title="Potong foto sekarang dan sesuaikan tampilan">
+                    <i data-lucide="check" class="w-3.5 h-3.5"></i>
+                    <span>Terapkan Crop</span>
+                </button>
+                <button type="button" data-action="reset" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-rose-900/40 hover:text-rose-300 text-slate-300 text-xs font-medium flex items-center gap-1.5 transition" title="Kembalikan ke Foto Asli">
+                    <i data-lucide="refresh-ccw" class="w-3.5 h-3.5"></i>
+                    <span>Foto Asli</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Panel Kontrol Pengaturan (Kanan - 4 Kolom) -->
+        <aside class="lg:col-span-4 flex flex-col gap-5">
+            
+            <!-- Kartu 1: Rasio & Ukuran Crop -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+                <div class="flex items-center gap-2 mb-4">
+                    <i data-lucide="maximize" class="w-4 h-4 text-indigo-400"></i>
+                    <h3 class="text-sm font-semibold text-white">Rasio & Dimensi Potongan</h3>
+                </div>
+
+                <!-- Pilihan Rasio Preset -->
+                <label class="block text-xs font-medium text-slate-400 mb-2">Rasio Aspek</label>
+                <div class="grid grid-cols-3 gap-2 mb-4" id="aspectRatioGroup">
+                    <button type="button" data-ratio="NaN" class="ratio-btn active py-2 px-2.5 rounded-xl text-xs font-medium bg-indigo-600 text-white border border-indigo-500 transition">
+                        Bebas
+                    </button>
+                    <button type="button" data-ratio="1" class="ratio-btn py-2 px-2.5 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+                        1:1 (Persegi)
+                    </button>
+                    <button type="button" data-ratio="1.3333333333" class="ratio-btn py-2 px-2.5 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+                        4:3
+                    </button>
+                    <button type="button" data-ratio="1.7777777778" class="ratio-btn py-2 px-2.5 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+                        16:9
+                    </button>
+                    <button type="button" data-ratio="0.75" class="ratio-btn py-2 px-2.5 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+                        3:4 (Potret)
+                    </button>
+                    <button type="button" data-ratio="0.6666666667" class="ratio-btn py-2 px-2.5 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+                        2:3 (Pas Foto)
+                    </button>
+                    <button type="button" data-ratio="0.7866666667" data-cm-width="279" data-cm-height="354" class="ratio-btn col-span-3 py-2 px-2.5 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+                        2,36 × 3 cm (279 × 354 px @ 300 DPI)
+                    </button>
+                    <button type="button" data-ratio="0.8" data-cm-width="480" data-cm-height="600" data-preset-label="480 × 600 px" class="ratio-btn col-span-3 py-2 px-2.5 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+                        480 × 600 px (Rasio 4:5)
+                    </button>
+                </div>
+
+                <!-- Input Ukuran Piksel Kustom -->
+                <div class="border-t border-slate-800 pt-4">
+                    <div class="flex items-center justify-between mb-2">
+                        <label class="text-xs font-medium text-slate-400">Ukuran Kustom (Piksel)</label>
+                        <button type="button" id="btnApplySize" class="text-xs text-indigo-400 hover:text-indigo-300 font-medium disabled:opacity-40" disabled>
+                            Terapkan Ukuran
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label for="inputWidth" class="block text-[11px] text-slate-500 mb-1">Lebar (Width)</label>
+                            <div class="relative">
+                                <input type="number" id="inputWidth" min="10" placeholder="Lebar" class="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 focus:outline-none rounded-xl px-3 py-2 text-sm text-white font-mono">
+                                <span class="absolute right-3 top-2.5 text-xs text-slate-500">px</span>
+                            </div>
+                        </div>
+                        <div>
+                            <label for="inputHeight" class="block text-[11px] text-slate-500 mb-1">Tinggi (Height)</label>
+                            <div class="relative">
+                                <input type="number" id="inputHeight" min="10" placeholder="Tinggi" class="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 focus:outline-none rounded-xl px-3 py-2 text-sm text-white font-mono">
+                                <span class="absolute right-3 top-2.5 text-xs text-slate-500">px</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Kartu 2: Pengaturan Penyimpanan & Ekspor -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl flex flex-col gap-4">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="save" class="w-4 h-4 text-emerald-400"></i>
+                    <h3 class="text-sm font-semibold text-white">Pengaturan File & Simpan</h3>
+                </div>
+
+                <!-- Nama File -->
+                <div>
+                    <label for="fileNameInput" class="block text-xs font-medium text-slate-400 mb-1.5">Nama File Output</label>
+                    <input type="text" id="fileNameInput" value="foto-cropped" placeholder="nama-file" class="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 focus:outline-none rounded-xl px-3.5 py-2 text-sm text-white">
+                </div>
+
+                <!-- Format & Kualitas -->
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label for="formatSelect" class="block text-xs font-medium text-slate-400 mb-1.5">Format File</label>
+                        <select id="formatSelect" class="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 focus:outline-none rounded-xl px-3 py-2 text-sm text-white">
+                            <option value="image/jpeg">JPG / JPEG</option>
+                            <option value="image/png">PNG (Transparan)</option>
+                            <option value="image/webp">WEBP (Modern)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-xs mb-1.5">
+                            <label for="qualityRange" class="font-medium text-slate-400">Kualitas</label>
+                            <span id="qualityValue" class="text-indigo-400 font-mono">92%</span>
+                        </div>
+                        <input type="range" id="qualityRange" min="10" max="100" value="92" class="w-full accent-indigo-500 mt-2 cursor-pointer">
+                    </div>
+                </div>
+
+                <!-- Info Direktori Aktif -->
+                <div class="p-3 rounded-xl bg-slate-950 border border-slate-800/80 flex items-start gap-2.5">
+                    <i data-lucide="folder-check" class="w-4 h-4 text-amber-400 shrink-0 mt-0.5"></i>
+                    <div class="text-xs leading-relaxed">
+                        <p class="text-slate-300 font-medium">Lokasi Penyimpanan:</p>
+                        <p id="dirDetailText" class="text-slate-500 mt-0.5">Default Unduhan Browser (Klik "Pilih Direktori Simpan" di atas untuk memilih folder khusus)</p>
+                    </div>
+                </div>
+
+                <!-- Tombol Simpan Utama -->
+                <button id="btnSaveCrop" type="button" disabled class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-white font-semibold text-sm shadow-lg shadow-emerald-600/20 disabled:shadow-none flex items-center justify-center gap-2 transition active:scale-[0.98] cursor-pointer disabled:cursor-not-allowed">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    <span>Simpan Hasil Crop</span>
+                </button>
+            </div>
+
+        </aside>
+    </main>
+
+    <!-- Notifikasi Toast / Message Box (Pengganti alert) -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <script>
+        // Inisialisasi ikon Lucide
+        lucide.createIcons();
+
+        // Elemen DOM
+        const fileInput = document.getElementById('fileInput');
+        const dropZone = document.getElementById('dropZone');
+        const workspaceArea = document.getElementById('workspaceArea');
+        const editorContainer = document.getElementById('editorContainer');
+        const imageTarget = document.getElementById('imageTarget');
+        const canvasToolbar = document.getElementById('canvasToolbar');
+        const imageInfoText = document.getElementById('imageInfoText');
+        const cropDimensionBadge = document.getElementById('cropDimensionBadge');
+
+        const inputWidth = document.getElementById('inputWidth');
+        const inputHeight = document.getElementById('inputHeight');
+        const btnApplySize = document.getElementById('btnApplySize');
+        const ratioButtons = document.querySelectorAll('.ratio-btn');
+
+        const btnSelectDir = document.getElementById('btnSelectDir');
+        const dirStatusText = document.getElementById('dirStatusText');
+        const dirDetailText = document.getElementById('dirDetailText');
+
+        const fileNameInput = document.getElementById('fileNameInput');
+        const formatSelect = document.getElementById('formatSelect');
+        const qualityRange = document.getElementById('qualityRange');
+        const qualityValue = document.getElementById('qualityValue');
+        const btnSaveCrop = document.getElementById('btnSaveCrop');
+
+        // State Aplikasi
+        let cropper = null;
+        let originalImageSrc = null; // Menyimpan gambar asli sebelum di-crop
+        let directoryHandle = null; // Menyimpan handle direktori dari File System Access API
+        let scaleX = 1;
+        let scaleY = 1;
+        let isUpdatingInputs = false;
+        let lockedCustomSize = null; // Menyimpan ukuran piksel kustom yang dikunci oleh tombol Terapkan Ukuran
+
+        // Fungsi menampilkan notifikasi toast modern
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            
+            const colors = {
+                success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200',
+                error: 'bg-rose-950/95 border-rose-500/50 text-rose-200',
+                warning: 'bg-amber-950/95 border-amber-500/50 text-amber-200',
+                info: 'bg-slate-900/95 border-indigo-500/50 text-slate-200'
+            };
+
+            const icons = {
+                success: 'check-circle-2',
+                error: 'alert-circle',
+                warning: 'alert-triangle',
+                info: 'info'
+            };
+
+            toast.className = `pointer-events-auto flex items-start gap-3 p-3.5 rounded-xl border shadow-2xl backdrop-blur-md transition-all duration-300 translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+            toast.innerHTML = `
+                <i data-lucide="${icons[type] || 'info'}" class="w-5 h-5 shrink-0 mt-0.5"></i>
+                <p class="text-xs sm:text-sm leading-snug font-medium">${message}</p>
+            `;
+
+            container.appendChild(toast);
+            lucide.createIcons({ root: toast });
+
+            // Animasi masuk
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            // Hapus otomatis setelah 4 detik
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 4000);
+        }
+
+        // 1. Pemilihan Direktori Penyimpanan (File System Access API)
+        btnSelectDir.addEventListener('click', async () => {
+            try {
+                if ('showDirectoryPicker' in window) {
+                    directoryHandle = await window.showDirectoryPicker({
+                        mode: 'readwrite'
+                    });
+                    dirStatusText.textContent = directoryHandle.name;
+                    dirDetailText.innerHTML = `Folder terpilih: <span class="text-amber-300 font-semibold">${directoryHandle.name}</span> (Siap menyimpan langsung)`;
+                    showToast(`Direktori "${directoryHandle.name}" berhasil dipilih.`, 'success');
+                } else {
+                    showToast('Browser Anda tidak mendukung pemilihan folder langsung. File akan disimpan melalui dialog unduhan standar.', 'warning');
+                }
+            } catch (err) {
+                if (err.name !== 'AbortError') {
+                    console.warn('Directory picker error:', err);
+                    showToast('Akses direktori dibatasi oleh lingkungan iframe/browser. Akan menggunakan mode simpan alternatif.', 'warning');
+                }
+            }
+        });
+
+        // Fungsi untuk menginisialisasi atau memuat ulang Cropper dengan sumber gambar tertentu
+        function initCropperWithSrc(src, autoCropRatio = 0.8) {
+            if (cropper) {
+                cropper.destroy();
+                cropper = null;
+            }
+
+            // Pastikan event onload terpasang sebelum mengubah src agar ukuran kanvas selalu akurat
+            imageTarget.onload = () => {
+                scaleX = 1;
+                scaleY = 1;
+
+                // Pertahankan rasio aspek yang sedang aktif
+                const activeRatioBtn = document.querySelector('.ratio-btn.active');
+                const currentRatio = activeRatioBtn ? parseFloat(activeRatioBtn.dataset.ratio) : NaN;
+
+                imageInfoText.textContent = `Resolusi Gambar: ${imageTarget.naturalWidth} × ${imageTarget.naturalHeight} px`;
+
+                cropper = new Cropper(imageTarget, {
+                    aspectRatio: currentRatio,
+                    viewMode: 1,
+                    dragMode: 'move',
+                    autoCropArea: autoCropRatio,
+                    restore: false,
+                    guides: true,
+                    center: true,
+                    highlight: false,
+                    cropBoxMovable: true,
+                    cropBoxResizable: true,
+                    toggleDragModeOnDblclick: false,
+                    crop(event) {
+                        const width = Math.round(event.detail.width);
+                        const height = Math.round(event.detail.height);
+
+                        // Jika ukuran kustom dikunci, pertahankan angka input & tampilkan ukuran terkunci
+                        if (lockedCustomSize) {
+                            cropDimensionBadge.textContent = `${lockedCustomSize.width} × ${lockedCustomSize.height} px`;
+                            inputWidth.value = lockedCustomSize.width;
+                            inputHeight.value = lockedCustomSize.height;
+                            return;
+                        }
+                        
+                        cropDimensionBadge.textContent = `${width} × ${height} px`;
+
+                        // Sinkronisasi ke kolom input jika pengguna tidak sedang mengetik
+                        if (!isUpdatingInputs) {
+                            inputWidth.value = width > 0 ? width : '';
+                            inputHeight.value = height > 0 ? height : '';
+                        }
+                    }
+                });
+
+                // Terapkan kembali area seleksi kustom jika sedang dikunci
+                if (lockedCustomSize) {
+                    cropper.setAspectRatio(lockedCustomSize.width / lockedCustomSize.height);
+                    cropper.setData({
+                        width: lockedCustomSize.width,
+                        height: lockedCustomSize.height
+                    });
+                }
+            };
+
+            imageTarget.src = src;
+        }
+
+        // Fungsi untuk menerapkan hasil crop langsung ke kanvas/editor sehingga foto menyesuaikan ukuran hasil crop
+        function applyCropToEditor(silent = false) {
+            if (!cropper) return null;
+
+            const mimeType = formatSelect.value;
+            const outWidth = lockedCustomSize ? lockedCustomSize.width : (parseInt(inputWidth.value, 10) || undefined);
+            const outHeight = lockedCustomSize ? lockedCustomSize.height : (parseInt(inputHeight.value, 10) || undefined);
+
+            const croppedCanvas = cropper.getCroppedCanvas({
+                width: outWidth,
+                height: outHeight,
+                fillColor: mimeType === 'image/jpeg' ? '#ffffff' : 'transparent',
+                imageSmoothingEnabled: true,
+                imageSmoothingQuality: 'high'
+            });
+
+            if (!croppedCanvas) return null;
+
+            // Ganti gambar di editor dengan hasil potongan terbaru dan sesuaikan area crop penuh (100%)
+            const croppedDataUrl = croppedCanvas.toDataURL(mimeType, 1.0);
+            initCropperWithSrc(croppedDataUrl, 1.0);
+
+            if (!silent) {
+                showToast(`Foto berhasil dipotong (${croppedCanvas.width} × ${croppedCanvas.height} px) dan tampilan disesuaikan.`, 'success');
+            }
+
+            return croppedCanvas;
+        }
+
+        // 2. Penanganan Input Gambar (File Input & Drag-and-Drop)
+        function loadImageFile(file) {
+            if (!file || !file.type.startsWith('image/')) {
+                showToast('Harap pilih file gambar yang valid (JPG, PNG, WEBP).', 'error');
+                return;
+            }
+
+            // Reset kunci ukuran kustom saat membuka foto baru
+            lockedCustomSize = null;
+
+            // Set nama file otomatis persis sesuai nama file foto asli (tanpa ekstensi)
+            const baseName = file.name.replace(/\.[^/.]+$/, "");
+            fileNameInput.value = baseName;
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                // Simpan salinan gambar asli
+                originalImageSrc = e.target.result;
+
+                // Tampilkan area editor
+                dropZone.classList.add('hidden');
+                editorContainer.classList.remove('hidden');
+                canvasToolbar.classList.remove('hidden');
+                
+                // Aktifkan tombol
+                btnSaveCrop.disabled = false;
+                btnApplySize.disabled = false;
+
+                // Inisialisasi Cropper.js
+                initCropperWithSrc(originalImageSrc, 0.8);
+
+                showToast('Foto berhasil dimuat. Sesuaikan area crop.', 'info');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files[0]) {
+                loadImageFile(e.target.files[0]);
+            }
+        });
+
+        // Drag and Drop events
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            workspaceArea.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+            });
+        });
+
+        workspaceArea.addEventListener('dragover', () => {
+            dropZone.classList.add('border-indigo-500', 'bg-slate-800/80');
+        });
+
+        workspaceArea.addEventListener('dragleave', () => {
+            dropZone.classList.remove('border-indigo-500', 'bg-slate-800/80');
+        });
+
+        workspaceArea.addEventListener('drop', (e) => {
+            dropZone.classList.remove('border-indigo-500', 'bg-slate-800/80');
+            if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                loadImageFile(e.dataTransfer.files[0]);
+            }
+        });
+
+        // 3. Pengaturan Rasio Aspek & Dimensi Kustom
+        ratioButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                // Lepaskan kunci ukuran kustom jika pengguna memilih preset rasio baru
+                lockedCustomSize = null;
+
+                // Update tampilan tombol aktif
+                ratioButtons.forEach(b => {
+                    b.classList.remove('bg-indigo-600', 'text-white', 'border-indigo-500', 'active');
+                    b.classList.add('bg-slate-800', 'text-slate-300', 'border-slate-700');
+                });
+                btn.classList.remove('bg-slate-800', 'text-slate-300', 'border-slate-700');
+                btn.classList.add('bg-indigo-600', 'text-white', 'border-indigo-500', 'active');
+
+                if (cropper) {
+                    const ratioVal = parseFloat(btn.dataset.ratio);
+                    cropper.setAspectRatio(ratioVal);
+                    // Jika tombol preset memiliki dimensi khusus (mis. 2,36 x 3 cm atau 480 x 600 px)
+                    if (btn.dataset.cmWidth && btn.dataset.cmHeight) {
+                        const targetW = parseInt(btn.dataset.cmWidth, 10);
+                        const targetH = parseInt(btn.dataset.cmHeight, 10);
+                        const presetLabel = btn.dataset.presetLabel || `${targetW} × ${targetH} px (2,36 × 3 cm)`;
+                        lockedCustomSize = { width: targetW, height: targetH };
+                        isUpdatingInputs = true;
+
+                        cropper.setData({
+                            width: targetW,
+                            height: targetH
+                        });
+
+                        inputWidth.value = targetW;
+                        inputHeight.value = targetH;
+                        cropDimensionBadge.textContent = presetLabel;
+
+                        setTimeout(() => { isUpdatingInputs = false; }, 100);
+                        showToast(`Ukuran preset ${presetLabel} diterapkan.`, 'success');
+                    }
+                }
+            });
+        });
+
+        // Terapkan ukuran piksel kustom yang diketik pengguna
+        btnApplySize.addEventListener('click', () => {
+            if (!cropper) return;
+            const targetW = parseInt(inputWidth.value, 10);
+            const targetH = parseInt(inputHeight.value, 10);
+
+            if (targetW > 0 && targetH > 0) {
+                // Simpan & kunci ukuran kustom agar tidak berubah meskipun mengklik Foto Asli
+                lockedCustomSize = { width: targetW, height: targetH };
+                isUpdatingInputs = true;
+
+                // Set rasio aspek sesuai proporsi ukuran kustom agar kotak seleksi presisi
+                cropper.setAspectRatio(targetW / targetH);
+                cropper.setData({
+                    width: targetW,
+                    height: targetH
+                });
+
+                inputWidth.value = targetW;
+                inputHeight.value = targetH;
+                cropDimensionBadge.textContent = `${targetW} × ${targetH} px`;
+
+                setTimeout(() => { isUpdatingInputs = false; }, 100);
+                showToast(`Ukuran kustom dikunci ke ${targetW} × ${targetH} px.`, 'success');
+            } else {
+                showToast('Masukkan nilai lebar dan tinggi yang valid.', 'warning');
+            }
+        });
+
+        // 4. Toolbar Transformasi (Zoom, Rotate, Flip, Apply Crop, Reset)
+        canvasToolbar.addEventListener('click', (e) => {
+            const btn = e.target.closest('button');
+            if (!btn || !cropper) return;
+
+            const action = btn.dataset.action;
+            switch (action) {
+                case 'zoom-in':
+                    cropper.zoom(0.1);
+                    break;
+                case 'zoom-out':
+                    cropper.zoom(-0.1);
+                    break;
+                case 'rotate-left':
+                    cropper.rotate(-90);
+                    break;
+                case 'rotate-right':
+                    cropper.rotate(90);
+                    break;
+                case 'flip-h':
+                    scaleX = scaleX === 1 ? -1 : 1;
+                    cropper.scaleX(scaleX);
+                    break;
+                case 'flip-v':
+                    scaleY = scaleY === 1 ? -1 : 1;
+                    cropper.scaleY(scaleY);
+                    break;
+                case 'apply-crop':
+                    applyCropToEditor(false);
+                    break;
+                case 'reset':
+                    if (originalImageSrc) {
+                        initCropperWithSrc(originalImageSrc, 1.0);
+                        if (lockedCustomSize) {
+                            showToast(`Foto dikembalikan ke asli dengan ukuran kustom tetap ${lockedCustomSize.width} × ${lockedCustomSize.height} px.`, 'info');
+                        } else {
+                            showToast('Foto dan ukuran dikembalikan ke ukuran asli.', 'info');
+                        }
+                    } else {
+                        cropper.reset();
+                        scaleX = 1;
+                        scaleY = 1;
+                    }
+                    break;
+            }
+        });
+
+        // Update label kualitas slider
+        qualityRange.addEventListener('input', (e) => {
+            qualityValue.textContent = `${e.target.value}%`;
+        });
+
+        // 5. Ekspor dan Simpan File ke Direktori Pilihan
+        btnSaveCrop.addEventListener('click', async () => {
+            if (!cropper) return;
+
+            const mimeType = formatSelect.value;
+            const quality = parseInt(qualityRange.value, 10) / 100;
+            const extMap = {
+                'image/jpeg': 'jpg',
+                'image/png': 'png',
+                'image/webp': 'webp'
+            };
+            const ext = extMap[mimeType] || 'jpg';
+            // Pertahankan nama file asli dan hanya bersihkan karakter ilegal sistem file
+            const cleanName = (fileNameInput.value.trim() || 'foto').replace(/[<>:"/\\|?*]+/g, '_');
+            const fullFileName = `${cleanName}.${ext}`;
+
+            // Terapkan hasil crop ke kanvas & perbarui tampilan editor agar sesuai dengan hasil potongan
+            const canvas = applyCropToEditor(true);
+
+            if (!canvas) {
+                showToast('Gagal memproses gambar.', 'error');
+                return;
+            }
+
+            // Konversi kanvas menjadi Blob
+            canvas.toBlob(async (blob) => {
+                if (!blob) {
+                    showToast('Gagal mengonversi gambar.', 'error');
+                    return;
+                }
+
+                // Opsi A: Jika pengguna sudah memilih direktori menggunakan File System Access API
+                if (directoryHandle) {
+                    try {
+                        const fileHandle = await directoryHandle.getFileHandle(fullFileName, { create: true });
+                        const writable = await fileHandle.createWritable();
+                        await writable.write(blob);
+                        await writable.close();
+                        showToast(`Berhasil disimpan ke folder "${directoryHandle.name}/${fullFileName}"!`, 'success');
+                        return;
+                    } catch (err) {
+                        console.error('Gagal menulis ke direktori:', err);
+                        showToast('Gagal menulis langsung ke folder. Beralih ke dialog simpan standar...', 'warning');
+                    }
+                }
+
+                // Opsi B: Jika belum memilih direktori, coba showSaveFilePicker (untuk memilih folder & nama file sekaligus)
+                if ('showSaveFilePicker' in window) {
+                    try {
+                        const saveHandle = await window.showSaveFilePicker({
+                            suggestedName: fullFileName,
+                            types: [{
+                                description: 'Gambar Hasil Crop',
+                                accept: { [mimeType]: [`.${ext}`] }
+                            }]
+                        });
+                        const writable = await saveHandle.createWritable();
+                        await writable.write(blob);
+                        await writable.close();
+                        showToast(`File "${saveHandle.name}" berhasil disimpan!`, 'success');
+                        return;
+                    } catch (err) {
+                        if (err.name === 'AbortError') return; // Pengguna membatalkan dialog
+                    }
+                }
+
+                // Opsi C: Fallback Unduhan Standar Browser (Kompatibel semua browser & iframe)
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = fullFileName;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                showToast(`File "${fullFileName}" berhasil diunduh.`, 'success');
+
+            }, mimeType, quality);
+        });
+    </script>
+</body>
+</html>
